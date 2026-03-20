@@ -50,7 +50,7 @@ const test8 = scoring.scoreEssay(
 );
 console.assert(test8 === 5, `Test 8 failed: expected 5, got ${test8}`);
 
-// Несуществующий критерий — игнорируется
+// Несуществующий критерий игнорируется
 const test9 = scoring.scoreEssay(
   [{ criterion: "unknown", points: 5 }],
   rubric
