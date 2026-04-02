@@ -1,31 +1,21 @@
 // Импорт библиотеки Zod для валидации данных
 import { z } from "zod";
 
-
-// ==========================
-// GitHub OAuth
-// ==========================
-
 // Ожидаем объект с code (из GitHub OAuth)
 export const githubCodeSchema = z.object({
   code: z.string().min(1, "Code is required"), // обязательная строка
 });
 
 
-// ==========================
-// Создание сессии
-// ==========================
 
+// Создание сессии
 // categoryId — опциональный (можно создать сессию без категории)
 export const createSessionSchema = z.object({
   categoryId: z.string().optional(),
 });
 
 
-// ==========================
 // Ответ пользователя
-// ==========================
-
 export const answerSchema = z.object({
   // ID вопроса обязателен
   questionId: z.string().min(1, "questionId is required"),
@@ -37,10 +27,8 @@ export const answerSchema = z.object({
 });
 
 
-// ==========================
-// Создание вопроса
-// ==========================
 
+// Создание вопроса
 export const questionSchema = z.object({
   // Текст вопроса
   text: z.string().min(1),
@@ -61,10 +49,7 @@ export const questionSchema = z.object({
 });
 
 
-// ==========================
 // Обновление вопроса
-// ==========================
-
 // Все поля optional → можно обновлять частично
 export const updateQuestionSchema = z.object({
   text: z.string().min(1).optional(),
@@ -75,14 +60,11 @@ export const updateQuestionSchema = z.object({
 });
 
 
-// ==========================
 // Оценка эссе
-// ==========================
-
 export const gradeSchema = z.object({
   grades: z.array(
     z.object({
-      criterion: z.string(),     // критерий (например "логика")
+      criterion: z.string(),     // критерий 
       points: z.number().min(0), // баллы >= 0
     })
   ),
@@ -92,10 +74,7 @@ export const gradeSchema = z.object({
 });
 
 
-// ==========================
 // Категории
-// ==========================
-
 export const categorySchema = z.object({
   name: z.string().min(1),
 
@@ -110,10 +89,7 @@ export const categorySchema = z.object({
 });
 
 
-// ==========================
 // Пагинация
-// ==========================
-
 export const paginationSchema = z.object({
   // z.coerce.number() → автоматически преобразует string → number
   page: z.coerce.number().min(1).default(1),
@@ -123,10 +99,8 @@ export const paginationSchema = z.object({
 });
 
 
-// ==========================
-// Преобразование в Prisma формат
-// ==========================
 
+// Преобразование в Prisma формат
 export function toPrismaPage(pagination: { page: number; limit: number }) {
   return {
     // сколько пропустить

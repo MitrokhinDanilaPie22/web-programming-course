@@ -3,22 +3,15 @@ export interface EssayGrade {
   points: number;    // сколько баллов поставил проверяющий
 }
 
-// ==========================
 // Интерфейс критерия (рубрики)
-// ==========================
 export interface RubricItem {
   criterion: string; // название критерия
   maxPoints: number; // максимум баллов за этот критерий
 }
 
-// ==========================
 // Сервис подсчёта баллов
-// ==========================
 export class ScoringService {
-
-  // ==========================
   // Оценка multiple-select (несколько вариантов ответа)
-  // ==========================
   scoreMultipleSelect(correctAnswers: string[], studentAnswers: string[]): number {
     let score = 0;
 
@@ -36,9 +29,7 @@ export class ScoringService {
     return Math.max(0, score);
   }
 
-  // ==========================
   // Оценка эссе по рубрике
-  // ==========================
   scoreEssay(grades: EssayGrade[], rubric: RubricItem[]): number {
     let total = 0;
 
@@ -59,9 +50,8 @@ export class ScoringService {
     return total;
   }
 
-  // ==========================
+
   // Максимальный балл за эссе
-  // ==========================
   maxEssayScore(rubric: RubricItem[]): number {
     // суммируем maxPoints всех критериев
     return rubric.reduce((sum, item) => sum + item.maxPoints, 0);

@@ -1,4 +1,5 @@
-// Импортируем необходимые зависимости
+//Митрохин ПИЭ-22 8 лаба
+// Импортируем необходимые зависимости и библиотеки
 import { Hono } from "hono"
 import { sign } from "hono/jwt"
 import { verify } from "hono/jwt"
@@ -12,9 +13,7 @@ const auth = new Hono()
 // Секрет для подписи JWT (берётся из переменных окружения)
 const JWT_SECRET = process.env.JWT_SECRET!
 
-// ==========================
-// POST /github/callback
-// ==========================
+
 // Этот эндпоинт вызывается после авторизации через GitHub
 auth.post("/github/callback", async (c) => {
   try {
@@ -77,9 +76,7 @@ auth.post("/github/callback", async (c) => {
 // Экспортируем роутер
 export default auth
 
-// ==========================
-// Функция проверки JWT токена
-// ==========================
+
 async function verifyToken(c: any) {
   // Получаем заголовок Authorization
   const authHeader = c.req.header("Authorization")
@@ -113,9 +110,6 @@ interface JWTPayload {
   email: string
 }
 
-// ==========================
-// GET /me
-// ==========================
 // Получить текущего пользователя по токену
 auth.get("/me", async (c) => {
   // Проверяем токен
