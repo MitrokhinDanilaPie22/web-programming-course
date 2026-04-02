@@ -1,135 +1,120 @@
-//Митрохин ПИЭ-22 8 лаба
-// Импортируем необходимые зависимости и библиотеки
-import { Hono } from "hono"
-import { sign } from "hono/jwt"
-import { verify } from "hono/jwt"
-import { githubCodeSchema } from "../utils/validation.js"
-import { prisma } from "../lib/prisma.js"
-import { getGitHubUserByCode } from "../services/github.js"
+import { Hono } from 'hono'
+import { sign, verify } from 'hono/jwt'
+import { prisma } from '../db/prisma.js'
+import { getGitHubUserByCode } from '../services/github.js'
+import { githubCallbackSchema } from '../utils/validation.js'
 
-// Создаём экземпляр роутера
-const auth = new Hono()
-
-// Секрет для подписи JWT (берётся из переменных окружения)
-const JWT_SECRET = process.env.JWT_SECRET!
+const authRoute = new Hono()
 
 
-// Этот эндпоинт вызывается после авторизации через GitHub
-auth.post("/github/callback", async (c) => {
+authRoute.get('/github', (c) => {
+  const clientId = process.env.GITHUB_CLIENT_ID
+  const redirectUri = 'http://localhost:3000/api/auth/github/callback'
+  
+  if (!clientId) {
+    return c.json({ error: 'GITHUB_CLIENT_ID not configured' }, 500)
+  }
+  
+  // Перенаправляем пользователя на GitHub для авторизации
+  const githubAuthUrl = `https://github.com/login/oauth/authorize?client_id=${clientId}&redirect_uri=${redirectUri}&scope=user:email`
+  
+  return c.redirect(githubAuthUrl)
+})
+
+// GitHub OAuth callback (уже есть)
+authRoute.get('/github/callback', async (c) => {
   try {
-    // Получаем тело запроса (ожидаем { code })
-    const body = await c.req.json()
-
-    // Валидируем данные (например через zod)
-    const result = githubCodeSchema.safeParse(body)
-    if (!result.success) {
-      return c.json({ error: "Invalid code" }, 400)
+    const code = c.req.query('code')
+    
+    if (!code) {
+      return c.json({ error: 'No code provided' }, 400)
     }
 
-    // Достаём code из валидированных данных
-    const { code } = result.data
-
-    // Получаем пользователя GitHub по коду авторизации
     const githubUser = await getGitHubUserByCode(code)
+    
+    // Получаем email из GitHub пользователя
+    const email = githubUser.email ?? `${githubUser.id}@users.noreply.github.com`
+    const name = githubUser.name ?? null
+    const githubId = githubUser.id
 
-    // Создаём или обновляем пользователя в базе
+    // Создаем или обновляем пользователя в базе данных
     const user = await prisma.user.upsert({
-      // Ищем по githubId
-      where: { githubId: githubUser.id },
-
-      // Если пользователь уже есть — обновляем данные
-      update: {
-        email: githubUser.email ?? "no-email@github.com",
-        name: githubUser.name
-      },
-
-      // Если нет — создаём нового
-      create: {
-        githubId: githubUser.id,
-        email: githubUser.email ?? "no-email@github.com",
-        name: githubUser.name
-      }
+      where: { githubId },
+      update: { email, name },
+      create: { githubId, email, name },
     })
 
-    // Создаём JWT токен
+    // Создаем JWT токен
+    const now = Math.floor(Date.now() / 1000)
     const token = await sign(
       {
-        userId: user.id,
-        email: user.email
+        sub: user.id,
+        email: user.email,
+        iat: now,
+        exp: now + 60 * 60 * 24, // 24 часа
       },
-      JWT_SECRET,
-      "HS256" // алгоритм подписи
+      process.env.JWT_SECRET as string
     )
 
-    // Возвращаем токен и пользователя
+    // Возвращаем токен и данные пользователя
     return c.json({
       token,
-      user
+      user: {
+        id: user.id,
+        email: user.email,
+        name: user.name,
+        githubId: user.githubId,
+        createdAt: user.createdAt,
+      },
     })
-
   } catch (error) {
-    // Обработка ошибок
-    return c.json({ error: "Server error" }, 500)
+    if (error instanceof Error && error.name === 'GitHubServiceError') {
+      return c.json({ error: error.message }, 400)
+    }
+    console.error('GitHub callback failed:', error)
+    return c.json({ error: 'Internal server error' }, 500)
   }
 })
 
-// Экспортируем роутер
-export default auth
+// Get current user (JWT protected) - уже есть
+authRoute.get('/me', async (c) => {
+  const authHeader = c.req.header('Authorization')
 
-
-async function verifyToken(c: any) {
-  // Получаем заголовок Authorization
-  const authHeader = c.req.header("Authorization")
-
-  // Проверяем наличие токена и формат Bearer
-  if (!authHeader || !authHeader.startsWith("Bearer ")) {
-    return null
+  if (!authHeader?.startsWith('Bearer ')) {
+    return c.json({ error: 'Unauthorized' }, 401)
   }
 
-  // Извлекаем сам токен
-  const token = authHeader.split(" ")[1]
+  const token = authHeader.slice(7)
+  const jwtSecret = process.env.JWT_SECRET
+
+  if (!jwtSecret) {
+    return c.json({ error: 'JWT_SECRET not configured' }, 500)
+  }
 
   try {
-    // Проверяем токен и декодируем payload
-    const payload = await verify(
-      token,
-      process.env.JWT_SECRET!,
-      "HS256"
-    )
+    const payload = await verify(token, jwtSecret, 'HS256')
+    const userId = payload.sub as string
 
-    return payload
+    const user = await prisma.user.findUnique({
+      where: { id: userId },
+    })
+
+    if (!user) {
+      return c.json({ error: 'User not found' }, 404)
+    }
+
+    return c.json({
+      user: {
+        id: user.id,
+        email: user.email,
+        name: user.name,
+        githubId: user.githubId,
+        createdAt: user.createdAt,
+      },
+    })
   } catch {
-    // Если токен невалидный
-    return null
+    return c.json({ error: 'Invalid token' }, 401)
   }
-}
-
-// Тип payload (необязательно, но полезно для TypeScript)
-interface JWTPayload {
-  userId: string
-  email: string
-}
-
-// Получить текущего пользователя по токену
-auth.get("/me", async (c) => {
-  // Проверяем токен
-  const payload = await verifyToken(c)
-
-  // Если нет токена или он неверный
-  if (!payload) {
-    return c.json({ error: "Unauthorized" }, 401)
-  }
-
-  // Ищем пользователя в базе по ID из токена
-  const user = await prisma.user.findUnique({
-    where: { id: payload.userId as string }
-  })
-
-  // Если пользователь не найден
-  if (!user) {
-    return c.json({ error: "User not found" }, 404)
-  }
-
-  // Возвращаем пользователя
-  return c.json({ user })
 })
+
+export default authRoute
